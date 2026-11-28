@@ -72,6 +72,8 @@ schedule  ──► Lighthouse report artifact
 push/PR   ──► CodeQL
 ```
 
+`ci.yml` is a thin caller. Verify and the Pages deploy live in `product-pages-ci.yml`. Pulumi plan and apply stay on the edge-dns workflow.
+
 ---
 
 ## Quality

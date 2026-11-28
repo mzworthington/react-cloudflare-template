@@ -1,0 +1,208 @@
+name: Product Pages CI
+
+# Reusable verify + Cloudflare Pages deploy for template-family products.
+# Call from a thin local workflow that owns triggers and the manual deploy switch.
+#
+# This repo:
+#   jobs:
+#     ci:
+#       permissions:
+#         contents: read
+#         deployments: write
+#       uses: ./.github/workflows/product-pages-ci.yml
+#       with:
+#         deploy: ${{ github.event_name != 'workflow_dispatch' || inputs.deploy_to_cloudflare }}
+#       secrets: inherit
+#
+# Product repo (init-project rewrites the caller to this):
+#   uses: mzworthington/react-cloudflare-template/.github/workflows/product-pages-ci.yml@main
+#
+# setup-pnpm-node stays in the caller repo. Checkout below is the caller, so
+# ./.github/actions/setup-pnpm-node resolves there.
+# Secrets: CLOUDFLARE_API_TOKEN (deploy), POSTHOG_TOKEN (main builds only).
+# Account id and, when requested, Pages project name: infra/cloudflare/hosting.yaml.
+# Pulumi preview/apply is a different workflow (edge-dns).
+
+on:
+  workflow_call:
+    inputs:
+      pnpm-version:
+        description: pnpm version passed to setup-pnpm-node
+        type: string
+        required: false
+        default: '11.21.0'
+      node-runtime:
+        description: Runtime spec passed to setup-pnpm-node
+        type: string
+        required: false
+        default: node@26.7.0
+      test-command:
+        description: Unit-test command, run in app/
+        type: string
+        required: false
+        default: 'pnpm test --coverage'
+      knip-args:
+        description: Extra arguments for pnpm knip (empty runs knip with no args)
+        type: string
+        required: false
+        default: '--reporter github-actions'
+      extra-test-command:
+        description: Optional second test command in the unit-test job (empty skips)
+        type: string
+        required: false
+        default: ''
+      pages-project-from-hosting:
+        description: Pass wrangler --project-name from hosting.yaml pagesProjectName
+        type: boolean
+        required: false
+        default: false
+      deploy:
+        description: When true (and on main), deploy app/dist to Cloudflare Pages
+        type: boolean
+        required: false
+        default: true
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      POSTHOG_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unused code (knip)
+        env:
+          KNIP_ARGS: ${{ inputs.knip-args }}
+        run: pnpm knip $KNIP_ARGS
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Unit tests
+        env:
+          TEST_COMMAND: ${{ inputs.test-command }}
+        run: bash -euo pipefail -c "$TEST_COMMAND"
+
+      - name: Extra tests
+        if: inputs.extra-test-command != ''
+        env:
+          EXTRA_TEST_COMMAND: ${{ inputs.extra-test-command }}
+        run: bash -euo pipefail -c "$EXTRA_TEST_COMMAND"
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [quality, unit-tests]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Build
+        env:
+          POSTHOG_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POSTHOG_TOKEN || '' }}
+          POSTHOG_HOST: ${{ github.ref == 'refs/heads/main' && 'https://a.mzworthington.co.uk' || '' }}
+        run: pnpm build
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: app/dist
+          retention-days: 7
+
+  deploy:
+    if: >
+      inputs.deploy &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download dist
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: app/dist
+
+      - name: Read Cloudflare account
+        id: cloudflare-account
+        env:
+          PAGES_PROJECT_FROM_HOSTING: ${{ inputs.pages-project-from-hosting }}
+        run: |
+          hosting=infra/cloudflare/hosting.yaml
+          read_hosting() {
+            awk -F': *' -v key="$1" '$1 == key { print $2; exit }' "$hosting"
+          }
+          id="$(read_hosting accountId)"
+          if [[ -z "$id" || "$id" == YOUR_* ]]; then
+            echo "::error::Set accountId in infra/cloudflare/hosting.yaml."
+            exit 1
+          fi
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+          if [[ "$PAGES_PROJECT_FROM_HOSTING" == "true" ]]; then
+            project="$(read_hosting pagesProjectName)"
+            if [[ -z "$project" || "$project" == YOUR_* ]]; then
+              echo "::error::Set pagesProjectName in infra/cloudflare/hosting.yaml."
+              exit 1
+            fi
+            echo "pages-project=${project}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ steps.cloudflare-account.outputs.id }}
+          command: pages deploy app/dist${{ inputs.pages-project-from-hosting && format(' --project-name={0}', steps.cloudflare-account.outputs.pages-project) || '' }}

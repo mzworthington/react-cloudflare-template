@@ -410,6 +410,12 @@ if [[ -e scripts/create.sh ]]; then
   rmdir scripts 2>/dev/null || true
 fi
 
+# The copied Pages graph would drift. Call the template workflow instead.
+replace_in_file .github/workflows/ci.yml \
+  "uses: ./.github/workflows/product-pages-ci.yml" \
+  "uses: mzworthington/react-cloudflare-template/.github/workflows/product-pages-ci.yml@main"
+rm -f .github/workflows/product-pages-ci.yml
+
 replace_in_file mise.toml \
   "# Toolchain for $FROM_SLUG." \
   "# Toolchain for $SLUG."

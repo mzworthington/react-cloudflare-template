@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -133,13 +133,67 @@ describe('init-project pulumi identity', () => {
     expect(hosting).not.toContain('a60606cf6d3627b9100e2b430dbe0870');
     expect(hosting).not.toContain('react-cloudflare-template.mzworthington.co.uk');
   });
+
+  it('points the clone at the template Pages workflow and drops the copied graph', () => {
+    const root = mkdtempSync(join(tmpdir(), 'init-project-'));
+    writeFixture(root);
+    writeFileSync(
+      join(root, '.github/workflows/ci.yml'),
+      'jobs:\n  ci:\n    uses: ./.github/workflows/product-pages-ci.yml\n',
+    );
+    writeFileSync(join(root, '.github/workflows/product-pages-ci.yml'), 'on:\n  workflow_call:\n');
+
+    execFileSync(
+      'bash',
+      [
+        'bin/init-project.sh',
+        '--name',
+        'Yusur',
+        '--slug',
+        'yusur',
+        '--origin',
+        'https://yusur.co.uk',
+      ],
+      {
+        cwd: root,
+        env: { ...process.env, CI: '1' },
+      },
+    );
+
+    expect(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8')).toContain(
+      'uses: mzworthington/react-cloudflare-template/.github/workflows/product-pages-ci.yml@main',
+    );
+    expect(existsSync(join(root, '.github/workflows/product-pages-ci.yml'))).toBe(false);
+  });
 });
 
 describe('template Pages deploy', () => {
-  it('reads the account id from hosting.yaml', () => {
-    const workflow = readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  it('reads the account id from hosting.yaml in the shared workflow', () => {
+    const workflow = readFileSync(join(repoRoot, '.github/workflows/product-pages-ci.yml'), 'utf8');
+    expect(workflow).toContain('on:\n  workflow_call:');
+    expect(workflow).not.toContain('\n  pull_request:');
+    expect(workflow).not.toContain('\n  push:');
     expect(workflow).toContain('infra/cloudflare/hosting.yaml');
+    expect(workflow).toContain('YOUR_*');
+    expect(workflow).toContain("github.ref == 'refs/heads/main'");
+    expect(workflow).toContain('pages deploy app/dist');
+    expect(workflow).toContain('pages-project-from-hosting');
+    expect(workflow).toContain('extra-test-command');
+    expect(workflow).toContain('test-command');
     expect(workflow).not.toContain('secrets.CLOUDFLARE_ACCOUNT_ID');
     expect(workflow).not.toContain('secrets.CLOUDFLARE_ZONE_ID');
+    expect(workflow).not.toContain('mzworthington/edge-dns');
+  });
+
+  it('keeps a thin caller and leaves Pulumi on the edge-dns workflow', () => {
+    const caller = readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+    expect(caller).toContain('uses: ./.github/workflows/product-pages-ci.yml');
+    expect(caller).not.toContain('pnpm format:check');
+    expect(caller).not.toContain('mzworthington/edge-dns');
+    const pulumi = readFileSync(join(repoRoot, '.github/workflows/pulumi-cloudflare.yml'), 'utf8');
+    expect(pulumi).toContain(
+      'uses: mzworthington/edge-dns/.github/workflows/product-pulumi-cloudflare.yml@main',
+    );
+    expect(pulumi).not.toContain('product-pages-ci.yml');
   });
 });
