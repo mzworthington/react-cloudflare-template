@@ -6,6 +6,12 @@ import { describe, expect, it } from 'vitest';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
 
+/** Clone repos sit beside this checkout locally. GitHub Actions checks out one repo. */
+function siblingFile(repo: string, relativePath: string): string | null {
+  const path = resolve(repoRoot, '..', repo, relativePath);
+  return existsSync(path) ? path : null;
+}
+
 function writeFixture(root: string): void {
   mkdirSync(join(root, 'bin'), { recursive: true });
   mkdirSync(join(root, 'app/src'), { recursive: true });
@@ -380,13 +386,16 @@ describe('shared product customizer', () => {
   });
 
   it('does not keep a second customizer implementation in yusur or steerco', () => {
-    for (const repo of ['yusur', 'steerco'] as const) {
-      const initPath = resolve(repoRoot, '..', repo, 'bin/init-project.sh');
+    const inits = ['yusur', 'steerco']
+      .map((repo) => siblingFile(repo, 'bin/init-project.sh'))
+      .filter((path): path is string => path !== null);
+    expect(inits.length === 0 || inits.length === 2).toBe(true);
+    for (const initPath of inits) {
       const init = readFileSync(initPath, 'utf8');
       expect(init).toMatch(/customize-product\.py/);
       expect(init).not.toContain('YOUR_CLOUDFLARE_ACCOUNT_ID');
       expect(init).not.toContain('pathlib.Path("app/src/siteConfig.ts").write_text');
-      expect(existsSync(resolve(repoRoot, '..', repo, 'bin/customize-product.py'))).toBe(false);
+      expect(existsSync(resolve(initPath, '../../bin/customize-product.py'))).toBe(false);
     }
   });
 });
@@ -418,11 +427,12 @@ describe('product verify workflow', () => {
   it('keeps yusur and steerco as thin callers of the same reusable workflow', () => {
     const uses =
       'uses: mzworthington/react-cloudflare-template/.github/workflows/product-verify.yml@main';
-    for (const repo of ['yusur', 'steerco'] as const) {
-      const caller = readFileSync(
-        resolve(repoRoot, '..', repo, '.github/workflows/ci.yml'),
-        'utf8',
-      );
+    const callers = ['yusur', 'steerco']
+      .map((repo) => siblingFile(repo, '.github/workflows/ci.yml'))
+      .filter((path): path is string => path !== null);
+    expect(callers.length === 0 || callers.length === 2).toBe(true);
+    for (const callerPath of callers) {
+      const caller = readFileSync(callerPath, 'utf8');
       expect(caller).toContain(uses);
       expect(caller).not.toContain('pnpm format:check');
       expect(caller).not.toContain('pages deploy app/dist');
@@ -433,7 +443,12 @@ describe('product verify workflow', () => {
     const reusable = readFileSync(join(repoRoot, '.github/workflows/product-verify.yml'), 'utf8');
     expect(reusable).not.toContain('product-pulumi-cloudflare.yml');
     expect(reusable).not.toMatch(/^ {2}pulumi:/m);
-    for (const repo of [repoRoot, resolve(repoRoot, '../yusur'), resolve(repoRoot, '../steerco')]) {
+    const repos = [repoRoot].concat(
+      ['yusur', 'steerco']
+        .map((repo) => resolve(repoRoot, '..', repo))
+        .filter((repo) => existsSync(join(repo, '.github/workflows/pulumi-cloudflare.yml'))),
+    );
+    for (const repo of repos) {
       const pulumi = readFileSync(join(repo, '.github/workflows/pulumi-cloudflare.yml'), 'utf8');
       expect(pulumi).toContain(
         'uses: mzworthington/edge-dns/.github/workflows/product-pulumi-cloudflare.yml@main',
