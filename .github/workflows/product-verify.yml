@@ -1,0 +1,186 @@
+name: Product verify and Pages deploy
+
+# Reusable verify + Pages deploy for template-family products.
+# Call from a thin local workflow that owns triggers / dispatch inputs.
+#
+# Example (product repo):
+#   jobs:
+#     ci:
+#       uses: mzworthington/react-cloudflare-template/.github/workflows/product-verify.yml@main
+#       with:
+#         deploy: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+#       secrets: inherit
+#
+# Pulumi plan/apply stays on the existing edge-dns product Pulumi reusable workflow.
+on:
+  workflow_call:
+    inputs:
+      pnpm-version:
+        description: pnpm version for setup-pnpm-node
+        type: string
+        required: false
+        default: '11.21.0'
+      node-runtime:
+        description: Runtime spec for setup-pnpm-node
+        type: string
+        required: false
+        default: 'node@26.7.0'
+      knip-command:
+        type: string
+        required: false
+        default: 'pnpm knip --reporter github-actions'
+      test-command:
+        type: string
+        required: false
+        default: 'pnpm test --coverage'
+      extra-test-command:
+        description: Optional extra unit-test step (empty to skip)
+        type: string
+        required: false
+        default: ''
+      deploy:
+        description: When true, deploy dist to Cloudflare Pages after a green build
+        type: boolean
+        required: false
+        default: false
+      wrangler-pages-project-from-hosting:
+        description: Pass pagesProjectName from hosting.yaml to wrangler pages deploy
+        type: boolean
+        required: false
+        default: false
+    secrets:
+      POSTHOG_TOKEN:
+        required: false
+      CLOUDFLARE_API_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Check formatting
+        run: pnpm format:check
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unused code (knip)
+        run: ${{ inputs.knip-command }}
+
+  unit-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Unit tests
+        run: ${{ inputs.test-command }}
+
+      - name: Extra unit tests
+        if: inputs.extra-test-command != ''
+        run: ${{ inputs.extra-test-command }}
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [quality, unit-tests]
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup pnpm + Node
+        uses: ./.github/actions/setup-pnpm-node
+        with:
+          version: ${{ inputs.pnpm-version }}
+          runtime: ${{ inputs.node-runtime }}
+          cache-dependency-path: app/pnpm-lock.yaml
+
+      - name: Build
+        env:
+          POSTHOG_TOKEN: ${{ github.ref == 'refs/heads/main' && secrets.POSTHOG_TOKEN || '' }}
+          POSTHOG_HOST: ${{ github.ref == 'refs/heads/main' && 'https://a.mzworthington.co.uk' || '' }}
+        run: pnpm build
+
+      - name: Upload dist
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: app/dist
+          retention-days: 7
+
+  deploy:
+    if: ${{ inputs.deploy }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      deployments: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download dist
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: app/dist
+
+      - name: Read Cloudflare account
+        id: cloudflare-account
+        run: |
+          read_hosting() {
+            awk -F': *' -v key="$1" '$1 == key { print $2; exit }' infra/cloudflare/hosting.yaml
+          }
+          id="$(read_hosting accountId)"
+          project="$(read_hosting pagesProjectName)"
+          if [[ -z "$id" || "$id" == YOUR_* ]]; then
+            echo "::error::Set accountId in infra/cloudflare/hosting.yaml."
+            exit 1
+          fi
+          echo "id=${id}" >> "$GITHUB_OUTPUT"
+          echo "pages-project=${project}" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy to Cloudflare Pages
+        if: ${{ !inputs.wrangler-pages-project-from-hosting }}
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ steps.cloudflare-account.outputs.id }}
+          command: pages deploy app/dist
+
+      - name: Deploy to Cloudflare Pages (hosting project)
+        if: ${{ inputs.wrangler-pages-project-from-hosting }}
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ steps.cloudflare-account.outputs.id }}
+          command: pages deploy app/dist --project-name=${{ steps.cloudflare-account.outputs.pages-project }}
