@@ -4,7 +4,7 @@ Pages project + custom **subdomain** hostnames on an existing active zone, plus 
 
 Zone-level Web Analytics is **opt-in** (`enableWebAnalytics`, default `false`) so clones on a shared apex do not create a second RUM site. When this stack owns the zone, set it true (`autoInstall` + `enabled`). Shared-apex forks rely on the zone-owner site.
 
-Real zone/hostname values live in gitignored `Pulumi.<stack>.yaml`, local `.env`, or GitHub Actions vars; see [Custom domains](../../docs/custom-domains.md) and [secrets checklist](../../docs/cloudflare-secrets.md).
+Account id, zone id, Pages project, and hostnames live in committed `hosting.yaml`. API tokens stay in Bitwarden or GitHub Actions secrets. See [Custom domains](../../docs/custom-domains.md) and [secrets checklist](../../docs/cloudflare-secrets.md).
 
 | Resource | Purpose |
 |----------|---------|
@@ -23,10 +23,10 @@ pulumi import 'cloudflare:index/observatoryScheduledTest:ObservatoryScheduledTes
 ## Quick setup
 
 ```bash
-# Prefer BWS; or cp ../../.env.example ../../.env and edit DOMAIN / PAGES_*
+# Prefer BWS; or cp ../../.env.example ../../.env and edit DOMAIN
+# Pages project and hostnames: hosting.yaml
 export BWS_ACCESS_TOKEN=... BWS_PROJECT_ID=...
-export DOMAIN=example.com PAGES_HOSTNAMES=app.example.com
-export PAGES_PROJECT_NAME=my-app PULUMI_STACK=prod
+export DOMAIN=example.com PULUMI_STACK=prod
 setup-cloudflare-hosting
 pulumi up
 ```

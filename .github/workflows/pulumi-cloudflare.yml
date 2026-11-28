@@ -9,7 +9,7 @@ name: Pulumi Cloudflare
 # Pages project name and hostnames: infra/cloudflare/hosting.yaml
 #
 # Dependabot/fork PRs do not receive Actions secrets; edge-dns skips preview then.
-# Optional: mirror the four secrets as Dependabot secrets for real previews.
+# Optional: mirror the API token and Pulumi access token as Dependabot secrets for real previews.
 
 on:
   pull_request:

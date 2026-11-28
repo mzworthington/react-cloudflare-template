@@ -157,7 +157,7 @@ Vite gives you a blank app. This template is the baseline so day one is product 
 
 4. **Apply infra**: `cd infra/cloudflare && pulumi up`, or merge to `main` and approve the **pulumi-prod** GitHub Environment.
 5. **Deploy**: push to `main`; CI builds and runs `wrangler pages deploy`.
-6. Open `https://<PAGES_PROJECT_NAME>.pages.dev` (custom hostnames after DNS is active).
+6. Open `https://<pagesProjectName>.pages.dev` (the name in `infra/cloudflare/hosting.yaml`; custom hostnames after DNS is active).
 
 `bin/init-project.sh` updates `app/src/siteConfig.ts`, `wrangler.toml`, package names, HTML title/description, and the CI Pages fallback. Re-run with `--force` to change again.
 

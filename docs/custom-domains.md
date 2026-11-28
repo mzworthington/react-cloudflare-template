@@ -4,12 +4,12 @@ Attach subdomain hostname(s) to the Cloudflare Pages project on an **existing ac
 
 ## What you get
 
-| Layer             | Role                                                                    |
-| ----------------- | ----------------------------------------------------------------------- |
-| **Pages project** | Named by `PAGES_PROJECT_NAME` (also `https://<name>.pages.dev`)         |
-| **Pulumi**        | Creates the Pages project, DNS CNAMEs, and Pages custom domains         |
-| **CI deploy**     | Builds `app/dist` and runs `wrangler pages deploy` on `main`            |
-| **`SITE_ORIGIN`** | App public URL (canonical/SEO); set with `bin/init-project.sh --origin` |
+| Layer             | Role                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| **Pages project** | `pagesProjectName` in `infra/cloudflare/hosting.yaml` (also `https://<name>.pages.dev`) |
+| **Pulumi**        | Creates the Pages project, DNS CNAMEs, and Pages custom domains                         |
+| **CI deploy**     | Builds `app/dist` and runs `wrangler pages deploy` on `main`                            |
+| **`SITE_ORIGIN`** | App public URL (canonical/SEO); set with `bin/init-project.sh --origin`                 |
 
 You can ship on `*.pages.dev` only, then add a custom subdomain later.
 
@@ -24,18 +24,18 @@ You can ship on `*.pages.dev` only, then add a custom subdomain later.
 
 ## Hostname layout
 
-| Variable             | Example                                         |
-| -------------------- | ----------------------------------------------- |
-| `DOMAIN`             | `example.com` (the **zone** name in Cloudflare) |
-| `PAGES_HOSTNAMES`    | `app.example.com`                               |
-| `PAGES_PROJECT_NAME` | same as init slug (e.g. `my-app`)               |
-| `--origin`           | `https://app.example.com`                       |
+| Setting                              | Example                                         |
+| ------------------------------------ | ----------------------------------------------- |
+| `DOMAIN`                             | `example.com` (the **zone** name in Cloudflare) |
+| `pagesHostnames` in `hosting.yaml`   | `app.example.com`                               |
+| `pagesProjectName` in `hosting.yaml` | same as init slug (e.g. `my-app`)               |
+| `--origin`                           | `https://app.example.com`                       |
 
-Multiple subdomains: `PAGES_HOSTNAMES=app.example.com,staging.example.com`.
+Multiple subdomains: list each under `pagesHostnames` in `infra/cloudflare/hosting.yaml`.
 
 ### No custom domain yet
 
-Omit hostnames bootstrap later. After the first `main` deploy, open `https://<PAGES_PROJECT_NAME>.pages.dev`.
+Leave `pagesHostnames` empty until you have a hostname. After the first `main` deploy, open `https://<pagesProjectName>.pages.dev`.
 
 ## Step-by-step
 
@@ -56,13 +56,11 @@ This writes `SITE_ORIGIN` in `app/src/siteConfig.ts`. Re-run with `--force` to c
 cp .env.example .env
 ```
 
-Edit at least (Pages project name should match the slug from init):
+Edit the zone name, and put the Pages project and hostnames in `infra/cloudflare/hosting.yaml`:
 
 ```bash
 PULUMI_STACK=prod
 DOMAIN=example.com
-PAGES_HOSTNAMES=app.example.com
-PAGES_PROJECT_NAME=my-app
 CLOUDFLARE_API_TOKEN=...   # or use Bitwarden (BWS_*); see secrets doc
 ```
 
@@ -78,7 +76,7 @@ setup-cloudflare-hosting
 
 The script:
 
-- Resolves account/zone IDs if missing (zone must already be active)
+- Checks `zoneId` in `hosting.yaml` against the active zone named by `DOMAIN`
 - Writes **GitHub** secrets (`CLOUDFLARE_API_TOKEN`, `PULUMI_ACCESS_TOKEN`). Account id, zone id, Pages name, and hostnames stay in `hosting.yaml`.
 - Writes **gitignored** `infra/cloudflare/Pulumi.<stack>.yaml`
 
@@ -102,7 +100,7 @@ Push to `main` (or wait for the next CI run). Wrangler uploads `app/dist`.
 
 ### 6. Verify
 
-1. `https://<PAGES_PROJECT_NAME>.pages.dev`: always works after deploy.
+1. `https://<pagesProjectName>.pages.dev`: always works after deploy.
 2. `https://<your-subdomain>`: after DNS propagates (usually minutes on Cloudflare).
 3. Cloudflare dashboard → **Pages** → project → **Custom domains** shows Active.
 
