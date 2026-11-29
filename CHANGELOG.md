@@ -239,3 +239,66 @@
 - *(deps)* Bump the npm-minor-patch group in /app with 12 updates
 - *(deps)* Bump the npm-minor-patch group
 - *(deps-dev)* Bump jsdom from 30.1.3 to 31.0.0 in /app
+
+## 2026-11-22
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Bump the npm-minor-patch group in /app with 11 updates
+- *(deps)* Bump the npm-minor-patch group
+
+## 2026-11-27
+
+### 🚀 Features
+
+- Update bin
+- Enhance GitHub deploy secrets setup
+
+### 🐛 Bug Fixes
+
+- Read Cloudflare account and zone ids from hosting.yaml (MZW-195)
+- Deploy the template when the account id is still a placeholder (MZW-195)
+- Read the template account id from hosting.yaml (MZW-195)
+- Commit template Cloudflare ids and clear them on init (MZW-195)
+
+### ⚙️ Refactoring & Performance
+
+- Remove CopyableSnippet component and associated tests; clean up index.css styles
+
+### 📚 Documentation
+
+- Update README and cloudflare-secrets documentation
+- Update README and CI workflows to reflect changes in GitHub deploy
+
+## 2026-11-28
+
+### ⚙️ Refactoring & Performance
+
+- Call setup-cloudflare-hosting on PATH
+- *(init)* Share one product customizer (MZW-197)
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Update glob and minimatch versions to address security vulnerabilities
+- Share template-family verify workflow (MZW-200)
+
+### 📚 Documentation
+
+- Point hosting bootstrap comments at the shared command
+- Stop telling clones to set Cloudflare ids in GitHub
+
+### 🧪 Testing
+
+- *(ci)* Skip sibling repo checks on a lone checkout (MZW-200)
+
+## 2026-11-29
+
+### 🐛 Bug Fixes
+
+- Contain customizer paths and linearize docs scans
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Bump the npm-minor-patch group
+- *(deps-dev)* Bump @testing-library/jest-dom in /app
+- *(deps)* Bump the npm-minor-patch group across 1 directory with 9 updates
