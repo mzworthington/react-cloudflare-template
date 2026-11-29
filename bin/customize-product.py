@@ -5,12 +5,67 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import re
+import sys
+
+
+class PathOutsideProject(ValueError):
+    """A filesystem path resolved outside the chosen project root."""
 
 
 def q(value: str) -> str:
     return value.replace("\\", "\\\\").replace("'", "\\'")
+
+
+def project_root(raw: str) -> pathlib.Path:
+    if "\x00" in raw:
+        raise PathOutsideProject("null byte in project root")
+    root = pathlib.Path(raw).expanduser().resolve()
+    if ".." in root.parts or not root.is_dir():
+        raise PathOutsideProject(str(root))
+    return root
+
+
+def contained(root: pathlib.Path, relative: str) -> pathlib.Path:
+    """Resolve `relative` and reject anything that escapes `root` after resolve."""
+    if "\x00" in relative:
+        raise PathOutsideProject(relative)
+    relative_path = pathlib.Path(relative)
+    if relative_path.is_absolute() or ".." in relative_path.parts:
+        raise PathOutsideProject(relative)
+    candidate = (root / relative_path).resolve()
+    if ".." in candidate.parts:
+        raise PathOutsideProject(str(candidate))
+    if os.path.commonpath((str(root), str(candidate))) != str(root):
+        raise PathOutsideProject(str(candidate))
+    return candidate
+
+
+def is_file_inside(root: pathlib.Path, relative: str) -> bool:
+    return contained(root, relative).is_file()
+
+
+def read_inside(root: pathlib.Path, relative: str) -> str:
+    path = contained(root, relative)
+    return path.read_text()
+
+
+def write_inside(root: pathlib.Path, relative: str, text: str) -> None:
+    path = contained(root, relative)
+    path.write_text(text)
+
+
+def unlink_inside(root: pathlib.Path, relative: str) -> None:
+    path = contained(root, relative)
+    path.unlink()
+
+
+def rmdir_if_empty(root: pathlib.Path, relative: str) -> None:
+    path = contained(root, relative)
+    if path.is_dir() and not any(path.iterdir()):
+        path.rmdir()
 
 
 def write_package_names(root: pathlib.Path, slug: str) -> None:
@@ -18,12 +73,11 @@ def write_package_names(root: pathlib.Path, slug: str) -> None:
         ("app/package.json", slug),
         ("infra/cloudflare/package.json", f"{slug}-infra"),
     ):
-        path = root / rel
-        if not path.is_file():
+        if not is_file_inside(root, rel):
             continue
-        data = json.loads(path.read_text())
+        data = json.loads(read_inside(root, rel))
         data["name"] = name
-        path.write_text(json.dumps(data, indent=2) + "\n")
+        write_inside(root, rel, json.dumps(data, indent=2) + "\n")
 
 
 def set_yaml_key(source: str, key: str, value: str) -> str:
@@ -36,10 +90,10 @@ def set_yaml_key(source: str, key: str, value: str) -> str:
 
 
 def write_hosting_placeholders(root: pathlib.Path, from_slug: str, slug: str) -> None:
-    path = root / "infra/cloudflare/hosting.yaml"
-    if not path.is_file():
+    rel = "infra/cloudflare/hosting.yaml"
+    if not is_file_inside(root, rel):
         return
-    text = path.read_text()
+    text = read_inside(root, rel)
     text = text.replace(f"pagesProjectName: {from_slug}", f"pagesProjectName: {slug}")
     template_host = f"{from_slug}.mzworthington.co.uk"
     text = re.sub(
@@ -51,35 +105,38 @@ def write_hosting_placeholders(root: pathlib.Path, from_slug: str, slug: str) ->
     )
     text = set_yaml_key(text, "accountId", "YOUR_CLOUDFLARE_ACCOUNT_ID")
     text = set_yaml_key(text, "zoneId", "YOUR_CLOUDFLARE_ZONE_ID")
-    path.write_text(text if text.endswith("\n") else text + "\n")
+    write_inside(root, rel, text if text.endswith("\n") else text + "\n")
 
 
-def replace_in_file(path: pathlib.Path, old: str, new: str) -> None:
-    if not path.is_file() or old == new:
+def replace_in_file(root: pathlib.Path, relative: str, old: str, new: str) -> None:
+    if old == new or not is_file_inside(root, relative):
         return
-    text = path.read_text()
+    text = read_inside(root, relative)
     if old not in text:
         return
-    path.write_text(text.replace(old, new))
+    write_inside(root, relative, text.replace(old, new))
 
 
 def write_infra_names(root: pathlib.Path, from_slug: str, slug: str) -> None:
-    replace_in_file(root / "wrangler.toml", f'name = "{from_slug}"', f'name = "{slug}"')
+    replace_in_file(root, "wrangler.toml", f'name = "{from_slug}"', f'name = "{slug}"')
     replace_in_file(
-        root / "infra/cloudflare/Pulumi.yaml", f"name: {from_slug}", f"name: {slug}"
+        root, "infra/cloudflare/Pulumi.yaml", f"name: {from_slug}", f"name: {slug}"
     )
     replace_in_file(
-        root / "infra/cloudflare/Pulumi.prod.yaml.example",
+        root,
+        "infra/cloudflare/Pulumi.prod.yaml.example",
         f"{from_slug}:",
         f"{slug}:",
     )
     replace_in_file(
-        root / "mise.toml",
+        root,
+        "mise.toml",
         f"# Toolchain for {from_slug}.",
         f"# Toolchain for {slug}.",
     )
     replace_in_file(
-        root / "bin/setup-dev-env.sh",
+        root,
+        "bin/setup-dev-env.sh",
         f"# {from_slug} mise activation",
         f"# {slug} mise activation",
     )
@@ -88,11 +145,11 @@ def write_infra_names(root: pathlib.Path, from_slug: str, slug: str) -> None:
 def write_html_head(
     root: pathlib.Path, *, name: str, description: str, origin: str
 ) -> None:
-    path = root / "app" / "index.html"
-    if not path.is_file():
+    rel = "app/index.html"
+    if not is_file_inside(root, rel):
         return
     origin = origin.rstrip("/")
-    html = path.read_text()
+    html = read_inside(root, rel)
     html = re.sub(r"<title>[^<]*</title>", f"<title>{name}</title>", html, count=1)
     html = re.sub(
         r'(<meta\s+name="description"\s+content=")[^"]*(")',
@@ -129,15 +186,17 @@ def write_html_head(
             html,
             count=1,
         )
-    path.write_text(html)
+    write_inside(root, rel, html)
 
 
 def write_readme(root: pathlib.Path, *, name: str, description: str) -> None:
-    path = root / "README.md"
-    if not path.is_file():
+    rel = "README.md"
+    if not is_file_inside(root, rel):
         return
     summary = description.strip() or "TODO: one-line summary of what this project does."
-    path.write_text(
+    write_inside(
+        root,
+        rel,
         f"""# {name}
 
 {summary}
@@ -168,23 +227,25 @@ TODO: rebrand marks and tokens for this product.
 ## License
 
 See [LICENSE](./LICENSE).
-"""
+""",
     )
 
 
 def write_security_advisory(root: pathlib.Path, repo_url: str) -> None:
-    path = root / "SECURITY.md"
-    if not path.is_file() or not repo_url:
+    rel = "SECURITY.md"
+    if not repo_url or not is_file_inside(root, rel):
         return
     url = repo_url.rstrip("/")
-    text = path.read_text()
-    path.write_text(
+    text = read_inside(root, rel)
+    write_inside(
+        root,
+        rel,
         re.sub(
             r"https://github\.com/[^/]+/[^/]+/security/advisories/new",
             f"{url}/security/advisories/new",
             text,
             count=1,
-        )
+        ),
     )
 
 
@@ -199,8 +260,9 @@ def write_site_config(
     repo_url: str,
     template_ref: str,
 ) -> None:
-    path = root / "app" / "src" / "siteConfig.ts"
-    path.write_text(
+    write_inside(
+        root,
+        "app/src/siteConfig.ts",
         f"""/** Product identity: customize with `bin/init-project.sh` after creating from the template. */
 export const SITE_SLUG = '{q(slug)}';
 export const SITE_NAME = '{q(name)}';
@@ -229,7 +291,7 @@ export function hostingBootstrapSnippet(): string {{
     'setup-cloudflare-hosting',
   ].join('\\n');
 }}
-"""
+""",
     )
 
 
@@ -245,32 +307,38 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--template-ref", required=True)
     parser.add_argument("--from-slug", default="")
     args = parser.parse_args(argv)
-    root = pathlib.Path(args.root)
+    try:
+        root = project_root(args.root)
+    except PathOutsideProject as exc:
+        print(f"refusing project root: {exc}", file=sys.stderr)
+        return 1
     from_slug = args.from_slug or args.slug
-    write_site_config(
-        root,
-        name=args.name,
-        slug=args.slug,
-        description=args.description,
-        tagline=args.tagline,
-        origin=args.origin,
-        repo_url=args.repo_url,
-        template_ref=args.template_ref,
-    )
-    write_package_names(root, args.slug)
-    write_hosting_placeholders(root, from_slug, args.slug)
-    write_infra_names(root, from_slug, args.slug)
-    write_html_head(
-        root, name=args.name, description=args.description, origin=args.origin
-    )
-    write_readme(root, name=args.name, description=args.description)
-    write_security_advisory(root, args.repo_url)
-    create_script = root / "scripts" / "create.sh"
-    if create_script.is_file():
-        create_script.unlink()
-        scripts_dir = create_script.parent
-        if scripts_dir.is_dir() and not any(scripts_dir.iterdir()):
-            scripts_dir.rmdir()
+    try:
+        write_site_config(
+            root,
+            name=args.name,
+            slug=args.slug,
+            description=args.description,
+            tagline=args.tagline,
+            origin=args.origin,
+            repo_url=args.repo_url,
+            template_ref=args.template_ref,
+        )
+        write_package_names(root, args.slug)
+        write_hosting_placeholders(root, from_slug, args.slug)
+        write_infra_names(root, from_slug, args.slug)
+        write_html_head(
+            root, name=args.name, description=args.description, origin=args.origin
+        )
+        write_readme(root, name=args.name, description=args.description)
+        write_security_advisory(root, args.repo_url)
+        create_rel = "scripts/create.sh"
+        if is_file_inside(root, create_rel):
+            unlink_inside(root, create_rel)
+            rmdir_if_empty(root, "scripts")
+    except PathOutsideProject as exc:
+        print(f"refusing path outside project root: {exc}", file=sys.stderr)
+        return 1
     return 0
 
 

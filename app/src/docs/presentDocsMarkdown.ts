@@ -55,8 +55,36 @@ export function presentDocsMarkdown(markdown: string): string {
   return splitDocsMarkdown(markdown).body;
 }
 
-/** Title from first ATX heading, else a humanized fallback. */
+function isJsWhitespace(char: string): boolean {
+  return char.trim() === '';
+}
+
+function isLineStart(markdown: string, index: number): boolean {
+  if (index === 0) return true;
+  const previous = markdown[index - 1];
+  return previous === '\n' || previous === '\r' || previous === '\u2028' || previous === '\u2029';
+}
+
+function isLineTerminator(char: string): boolean {
+  return char === '\n' || char === '\r' || char === '\u2028' || char === '\u2029';
+}
+
+/**
+ * Title from the first `#` + whitespace heading.
+ * Whitespace may cross lines, matching the old multiline scan, in one forward pass.
+ */
 export function titleFromMarkdown(markdown: string, fallback: string): string {
-  const heading = markdown.match(/^#\s+(.+)$/m);
-  return heading?.[1]?.trim() || fallback;
+  for (let index = 0; index < markdown.length; index += 1) {
+    if (markdown[index] !== '#' || !isLineStart(markdown, index)) continue;
+    const next = markdown[index + 1];
+    if (next === undefined || !isJsWhitespace(next)) continue;
+    let cursor = index + 1;
+    while (cursor < markdown.length && isJsWhitespace(markdown[cursor]!)) cursor += 1;
+    let end = cursor;
+    while (end < markdown.length && !isLineTerminator(markdown[end]!)) end += 1;
+    const title = markdown.slice(cursor, end).trim();
+    if (title) return title;
+    return fallback;
+  }
+  return fallback;
 }

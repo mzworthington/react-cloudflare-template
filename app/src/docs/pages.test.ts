@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOC_SLUGS, findDocPage } from './pages';
-import { presentDocsMarkdown, splitDocsMarkdown } from './presentDocsMarkdown';
+import { presentDocsMarkdown, splitDocsMarkdown, titleFromMarkdown } from './presentDocsMarkdown';
 import { resolveDocsHref } from './resolveDocsHref';
 
 describe('splitDocsMarkdown', () => {
@@ -21,6 +21,13 @@ describe('splitDocsMarkdown', () => {
   it('leaves markdown without frontmatter unchanged', () => {
     expect(splitDocsMarkdown('# Hello\n')).toEqual({ frontmatter: null, body: '# Hello\n' });
   });
+
+  it('reads the first spaced ATX heading and falls back when that heading is blank', () => {
+    expect(titleFromMarkdown('# 0001. Title\n\nbody', 'fallback')).toBe('0001. Title');
+    expect(titleFromMarkdown('## Not a title\nno heading', 'fallback')).toBe('fallback');
+    expect(titleFromMarkdown('#   \n# Real\n', 'fallback')).toBe('# Real');
+    expect(titleFromMarkdown('#\tTitle  \r\nnext', 'fallback')).toBe('Title');
+  });
 });
 
 describe('ADR docs pages', () => {
@@ -35,5 +42,14 @@ describe('ADR docs pages', () => {
     expect(resolveDocsHref('./0001-cloudflare-pages-pulumi-wrangler.md', 'adrs', DOC_SLUGS)).toBe(
       '/docs/adrs/0001-cloudflare-pages-pulumi-wrangler',
     );
+  });
+
+  it('trims edge slashes on doc slugs and leaves slashes in the middle', () => {
+    expect(findDocPage('/adrs/').slug).toBe('adrs');
+    expect(findDocPage('//adrs//').slug).toBe('adrs');
+    expect(findDocPage('adrs/0001-cloudflare-pages-pulumi-wrangler').slug).toBe(
+      'adrs/0001-cloudflare-pages-pulumi-wrangler',
+    );
+    expect(resolveDocsHref('/docs///adrs///', '', DOC_SLUGS)).toBe('/docs/adrs');
   });
 });
