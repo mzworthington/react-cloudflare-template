@@ -231,6 +231,38 @@ See [LICENSE](./LICENSE).
     )
 
 
+def write_sonar_project(
+    root: pathlib.Path, from_slug: str, slug: str, repo_url: str
+) -> None:
+    rel = "sonar-project.properties"
+    if not is_file_inside(root, rel):
+        return
+    text = read_inside(root, rel)
+    updated = re.sub(
+        rf"(?m)^(sonar\.projectKey=[^_\n]+_){re.escape(from_slug)}$",
+        rf"\g<1>{slug}",
+        text,
+        count=1,
+    )
+    match = re.search(r"github\.com[:/]([^/]+)/[^/]+", repo_url)
+    if match:
+        owner = match.group(1)
+        updated = re.sub(
+            r"(?m)^sonar\.organization=.*$",
+            f"sonar.organization={owner}",
+            updated,
+            count=1,
+        )
+        updated = re.sub(
+            r"(?m)^sonar\.projectKey=[^_\n]+_",
+            f"sonar.projectKey={owner}_",
+            updated,
+            count=1,
+        )
+    if updated != text:
+        write_inside(root, rel, updated)
+
+
 def write_security_advisory(root: pathlib.Path, repo_url: str) -> None:
     rel = "SECURITY.md"
     if not repo_url or not is_file_inside(root, rel):
@@ -332,6 +364,7 @@ def main(argv: list[str] | None = None) -> int:
         )
         write_readme(root, name=args.name, description=args.description)
         write_security_advisory(root, args.repo_url)
+        write_sonar_project(root, from_slug, args.slug, args.repo_url)
         create_rel = "scripts/create.sh"
         if is_file_inside(root, create_rel):
             unlink_inside(root, create_rel)

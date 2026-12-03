@@ -69,7 +69,50 @@ def test_customizes_when_root_uses_parent_segments_that_stay_inside() -> None:
         assert "export const SITE_SLUG = 'yusur';" in written.read_text()
 
 
+def test_updates_sonar_project_key_from_slug_and_repo_owner() -> None:
+    with tempfile.TemporaryDirectory() as root_raw:
+        root = pathlib.Path(root_raw).resolve()
+        (root / "app" / "src").mkdir(parents=True)
+        sonar = root / "sonar-project.properties"
+        sonar.write_text(
+            "sonar.organization=mzworthington\n"
+            "sonar.projectKey=mzworthington_react-cloudflare-template\n"
+        )
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--root",
+                str(root),
+                "--from-slug",
+                "react-cloudflare-template",
+                "--name",
+                "Acme App",
+                "--slug",
+                "acme-app",
+                "--description",
+                "Acme App on Cloudflare Pages",
+                "--tagline",
+                "Ship Acme.",
+                "--origin",
+                "https://acme.example.com",
+                "--repo-url",
+                "https://github.com/acme/acme-app",
+                "--template-ref",
+                "mzworthington/react-cloudflare-template",
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert result.returncode == 0, result.stdout + result.stderr
+        content = sonar.read_text()
+        assert "sonar.organization=acme\n" in content
+        assert "sonar.projectKey=acme_acme-app\n" in content
+
+
 if __name__ == "__main__":
     test_rejects_write_through_symlink_outside_project_root()
     test_customizes_when_root_uses_parent_segments_that_stay_inside()
+    test_updates_sonar_project_key_from_slug_and_repo_owner()
     print("ok")
