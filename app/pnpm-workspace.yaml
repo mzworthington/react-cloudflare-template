@@ -20,6 +20,9 @@ minimumReleaseAgeExclude:
   - '@posthog/core@1.53.2'
   - '@posthog/types@1.411.1'
   - posthog-js@1.430.2
+  - glob@14.0.6
+  - cross-spawn@7.1.0
+  - ws@8.23.0
 
 # Dependabot / transitive security pins (parents that will not unlock).
 overrides:
@@ -39,9 +42,13 @@ overrides:
   # minimatch 3. 1.2 is the line lighthouse already uses; it drops that chain.
   'chrome-launcher@0': 1.2.2
   # @sentry/bundler-plugins 11.10 (via lighthouse) still resolves glob 13 /
-  # minimatch 10. Those lines have no in-range patch for GHSA-g3hv-75wg-m249.
-  'glob@13': 14.0.3
-  'minimatch@10': 11.0.3
+  # minimatch 10. Keep glob >= 14.0.6 and minimatch >= 11.0.8.
+  'glob@13': '>=14.0.6'
+  'glob@>=13.0.5 <14.0.6': '>=14.0.6'
+  'minimatch@10': '>=11.0.8'
+  'minimatch@>=11.0.0 <11.0.8': '>=11.0.8'
+  'cross-spawn@>=7.0.0 <7.1.0': '>=7.1.0'
+  'ws@>=8.0.0 <8.23.0': '>=8.23.0'
   lodash-es: '>=4.18.0'
   sharp: '>=0.35.5'
   js-yaml: 3.15.2
