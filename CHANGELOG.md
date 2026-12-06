@@ -302,3 +302,20 @@
 - *(deps)* Bump the npm-minor-patch group
 - *(deps-dev)* Bump @testing-library/jest-dom in /app
 - *(deps)* Bump the npm-minor-patch group across 1 directory with 9 updates
+
+## 2026-12-03
+
+### 🚀 Features
+
+- Update sonar project key on install
+
+### 🧰 Maintenance & Dependencies
+
+- Fix deps
+
+## 2026-12-06
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Bump the npm-minor-patch group in /app with 11 updates
+- *(deps)* Bump the npm-minor-patch group
