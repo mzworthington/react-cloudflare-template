@@ -319,3 +319,19 @@
 
 - *(deps)* Bump the npm-minor-patch group in /app with 11 updates
 - *(deps)* Bump the npm-minor-patch group
+
+## 2026-12-07
+
+### 🐛 Bug Fixes
+
+- *(deps)* Override minimatch >= 11.0.10
+
+### 🧪 Testing
+
+- Update minimatch override expectation to >= 11.0.10
+
+## 2026-12-08
+
+### 🧰 Maintenance & Dependencies
+
+- Update gitignore
