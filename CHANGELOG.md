@@ -335,3 +335,36 @@
 ### 🧰 Maintenance & Dependencies
 
 - Update gitignore
+
+## 2026-12-13
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Bump the npm-minor-patch group in /app with 8 updates
+- *(deps)* Bump the npm-minor-patch group
+
+## 2026-12-14
+
+### 🧪 Testing
+
+- Allow lockfile without minimatch when overrides cover it (#96)
+
+## 2026-12-15
+
+### 🐛 Bug Fixes
+
+- *(agents)* Keep the handshake to project notes
+
+### 🧰 Maintenance & Dependencies
+
+- *(hooks)* Check conventional subject before the slow pre-commit gate
+
+## 2026-12-20
+
+### 🧰 Maintenance & Dependencies
+
+- *(deps)* Bump the npm-minor-patch group
+- *(deps)* Bump the npm-minor-patch group in /app with 11 updates
+- *(deps)* Bump mermaid from 12.4.1 to 13.0.0 in /app (#99)
+- Auto-merge Dependabot development dependency PRs
+- *(deps)* Bump posthog-js in /app in the npm-prod-minor-patch group (#100)
