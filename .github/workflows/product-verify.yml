@@ -109,6 +109,13 @@ jobs:
         if: inputs.extra-test-command != ''
         run: ${{ inputs.extra-test-command }}
 
+      - name: Pipeline scripts
+        working-directory: .
+        run: |
+          if [ -d .github/scripts ]; then
+            python3 -m unittest discover -s .github/scripts -p 'test_*.py'
+          fi
+
   build:
     runs-on: ubuntu-latest
     needs: [quality, unit-tests]
