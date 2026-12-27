@@ -361,6 +361,14 @@
 
 ## 2026-12-20
 
+### 🚀 Features
+
+- *(loops)* Track quality-loop DSL and ignore session state
+
+### 🐛 Bug Fixes
+
+- *(deps)* Pin semver past the range-parsing ReDoS
+
 ### 🧰 Maintenance & Dependencies
 
 - *(deps)* Bump the npm-minor-patch group
@@ -368,3 +376,15 @@
 - *(deps)* Bump mermaid from 12.4.1 to 13.0.0 in /app (#99)
 - Auto-merge Dependabot development dependency PRs
 - *(deps)* Bump posthog-js in /app in the npm-prod-minor-patch group (#100)
+- Ignore backup files
+- Wk mcp update
+
+## 2026-12-21
+
+### 🧰 Maintenance & Dependencies
+
+- *(loops)* Let security updates cover transitive deps (#101)
+- *(deps)* Bump posthog-js in /app in the npm-prod-minor-patch group (#103)
+- *(deps-dev)* Bump the npm-dev-minor-patch group (#102)
+- Move Dependabot eligibility into a tested script
+- Ignore Python bytecode from pipeline script tests
