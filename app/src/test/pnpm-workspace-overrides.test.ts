@@ -17,9 +17,9 @@ describe('pnpm workspace security overrides', () => {
   });
 
   it('pins js-yaml to the empty-merge-source CPU DoS fix', () => {
-    expect(workspaceYaml).toMatch(/^\s+js-yaml:\s*3\.15\.2\s*$/m);
-    expect(lockfile).toMatch(/^ {2}js-yaml@3\.15\.2:/m);
-    expect(lockfile).not.toMatch(/^ {2}js-yaml@3\.15\.1:/m);
+    expect(workspaceYaml).toMatch(/^\s+js-yaml:\s*3\.15\.3\s*$/m);
+    expect(lockfile).toMatch(/^ {2}js-yaml@3\.15\.3:/m);
+    expect(lockfile).not.toMatch(/^ {2}js-yaml@3\.15\.2:/m);
   });
 
   it('pins source-map-js past the indexed source-map offset event-loop DoS', () => {
